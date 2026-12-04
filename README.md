@@ -52,6 +52,38 @@ If WeeWX was installed using pip you will need to use full paths for both weectl
 sudo /opt/weewx/weewx-venv/bin/weectl extension install --yes --config /opt/weewx/weewx-data/weewx.conf https://github.com/evilbunny2008/InigoPlugin/archive/main.zip 
 ```
 
+### Install with a public copy and a password protected copy with indoor readings
+
+Use the --private-dir command line argument to generate a second set of JSON files in a sub-directory of HTML_ROOT. The private copy includes inTemp and inHumidity and the public copy leaves them out. Once set up, later upgrades keep the private reports, you don't need to pass --private-dir again.
+
+```
+sudo weectl extension install --yes https://github.com/evilbunny2008/InigoPlugin/archive/main.zip --private-dir private
+```
+
+This adds Inigo-Data-Private, Inigo-Dicts-Private and Inigo-Last-Private to [StdReport] in weewx.conf, and sets include_indoor in each Inigo report. You can also set include_indoor = True or False by hand on any Inigo report.
+
+WeeWX can't add a login by itself, so set up password protection on the web server. For example, with nginx:
+
+```
+sudo htpasswd -c /etc/nginx/inigo.htpasswd yourusername
+
+location /weewx/private/ {
+    auth_basic "Inigo";
+    auth_basic_user_file /etc/nginx/inigo.htpasswd;
+}
+```
+
+or, with Apache, put a .htaccess file in the private directory (needs AllowOverride AuthConfig):
+
+```
+AuthType Basic
+AuthName "Inigo"
+AuthUserFile /etc/apache2/inigo.htpasswd
+Require valid-user
+```
+
+Only serve the private copy over https, because basic auth sends the password with every request. Uninstalling the extension doesn't remove the *-Private reports from weewx.conf, so remove those by hand.
+
 ## Installing the Skyfield almanac WeeWX extension (optional)
 
 If you would like to see next moon rise/set in the app, you need to install the Skyfield extension

@@ -16,7 +16,12 @@
 ##
 ##
 ##
-#set $vars = ["outTemp", "inTemp", "outHumidity", "inHumidity", "barometer", "dewpoint"]
+#if $getVar("include_indoor", True)
+    #set $vars = ["outTemp", "inTemp", "outHumidity", "inHumidity", "barometer", "dewpoint"]
+#else
+    ## Public copy, indoor readings are only included in the password protected copy
+    #set $vars = ["outTemp", "outHumidity", "barometer", "dewpoint"]
+#end if
 #set $time_periods = ["yesterday", "last_month", "last_year"]
 ## Not every station has these, so don't log warnings when they're missing
 #set $optional_obs = ["ET", "inHumidity", "inTemp", "radiation", "THSW", "UV"]

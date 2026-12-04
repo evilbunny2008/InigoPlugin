@@ -722,6 +722,12 @@ class InigoSearchList(weewx.cheetahgenerator.SearchList):
             if not 0 <= since_hour <= 23:
                 since_hour = 0
 
+        # Per report option, so the same skin can produce a public copy without indoor readings
+        # and a password protected copy with them
+        include_indoor = True
+        if skin_dict is not None:
+            include_indoor = to_bool(skin_dict.get("include_indoor", True))
+
         hour_ago_time = timespan.stop - 3600
 
         #log.info(f"hour_ago_time: {hour_ago_time}")
@@ -889,7 +895,7 @@ class InigoSearchList(weewx.cheetahgenerator.SearchList):
             return json.dumps({**output_dict, **new_dict}, default=lambda x: f"<UNSERIALIZABLE: {type(x).__name__}: {x}>")
 
         if last_report_ts == timespan.stop and last_report is not None:
-            return [{"inigo": {"ts": last_report_ts, "report": last_report}, "sort_dict": sort_dict, "raw_value": raw_value, "hour_ago": hour_ago, "hour_ago_time": hour_ago_time, "since_hour": since_hour}]
+            return [{"inigo": {"ts": last_report_ts, "report": last_report}, "sort_dict": sort_dict, "raw_value": raw_value, "hour_ago": hour_ago, "hour_ago_time": hour_ago_time, "since_hour": since_hour, "include_indoor": include_indoor}]
 
         #log.info(f"{self.__class__.__name__} timespan.start: {timespan.start}")
         #log.info(f"{self.__class__.__name__} timespan.stop: {timespan.stop}")
@@ -965,7 +971,7 @@ class InigoSearchList(weewx.cheetahgenerator.SearchList):
 
         log.debug(f"{self.__class__.__name__} executed in {(t2-t1):.3f} seconds")
 
-        return [{"inigo": {"ts": last_report_ts, "report": last_report}, "sort_dict": sort_dict, "raw_value": raw_value, "hour_ago": hour_ago, "hour_ago_time": hour_ago_time, "since_hour": since_hour}]
+        return [{"inigo": {"ts": last_report_ts, "report": last_report}, "sort_dict": sort_dict, "raw_value": raw_value, "hour_ago": hour_ago, "hour_ago_time": hour_ago_time, "since_hour": since_hour, "include_indoor": include_indoor}]
 
 class InigoService(weewx.engine.StdService):
 

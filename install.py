@@ -76,6 +76,7 @@ class InigoInstaller(ExtensionInstaller):
         self.metric = True
         self.rainInInches = False
         self.since_hour = -1
+        self.private_dir = None
 
         super(InigoInstaller, self).__init__(
             version=VERSION,
@@ -123,6 +124,15 @@ class InigoInstaller(ExtensionInstaller):
 
                     else:
                         fatal_error(f"{arg} isn't valid hour, you need to specify a number between 0 and 23 or leave unset to keep the current setting")
+
+            elif arg == "--private-dir":
+
+                arg = next(args_iter, "").strip().strip("/")
+
+                if arg == "" or arg.startswith(".") or ".." in arg.split("/"):
+                    fatal_error(f"'{arg}' isn't a valid directory, you need to specify a sub-directory of HTML_ROOT, eg --private-dir private")
+
+                self.private_dir = arg
 
     def configure(self, engine):
 
@@ -242,6 +252,40 @@ class InigoInstaller(ExtensionInstaller):
 
         elif report_timing != "":
             inigo_last_dict["report_timing"] = report_timing
+
+        # Optionally generate a second, password protected, copy of the reports that includes indoor readings.
+        # The public copy then leaves indoor readings out. Once set up, upgrades keep the existing settings.
+        private_reports = {
+            "Inigo-Data-Private": ("Inigo-Data", inigo_data_dict),
+            "Inigo-Dicts-Private": ("Inigo-Dicts", inigo_dicts_dict),
+            "Inigo-Last-Private": ("Inigo-Last", inigo_last_dict),
+        }
+
+        has_private = any(name in stdreport_dict for name in private_reports)
+
+        if self.private_dir is not None or has_private:
+
+            for name, (skin, public_dict) in private_reports.items():
+
+                private_dict = stdreport_dict.get(name, None)
+                if private_dict is None:
+                    stdreport_dict[name] = {"skin": skin, "enable": "True"}
+                    private_dict = stdreport_dict.get(name)
+
+                if self.private_dir is not None:
+                    html_root = public_dict.get("HTML_ROOT", stdreport_dict.get("HTML_ROOT", "public_html"))
+                    private_dict["HTML_ROOT"] = os.path.join(html_root, self.private_dir)
+                elif "HTML_ROOT" not in private_dict:
+                    html_root = public_dict.get("HTML_ROOT", stdreport_dict.get("HTML_ROOT", "public_html"))
+                    private_dict["HTML_ROOT"] = os.path.join(html_root, "private")
+
+                private_dict["skin"] = skin
+                private_dict["include_indoor"] = "True"
+                public_dict["include_indoor"] = "False"
+
+                for key in ("since_hour", "cache_dir", "report_timing"):
+                    if key in public_dict:
+                        private_dict[key] = public_dict[key]
 
         if engine.dry_run:
             engine.printer.out(engine.config_dict)
