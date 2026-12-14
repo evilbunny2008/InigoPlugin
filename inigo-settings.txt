@@ -16,7 +16,7 @@ radar=https://embed.windy.com/embed.html?type=map&location=coordinates&metricRai
 
 # Example forcast
 fctype=bom3
-forecast=r3gwbqz
+forecast=Sydney NSW
 
 # Webcam URL
 webcam=http://mx.cafesydney.com:8888/mjpg/video.mjpg

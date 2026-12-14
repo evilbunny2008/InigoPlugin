@@ -237,6 +237,28 @@
     ##
     ##
     ##
+    ## Today's highest sustained (10 minute average) wind, when it happened and its 10 minute
+    ## average direction. These are added to the archive record by SinceLastArchiveAccumulator
+    ## and need a station that reports windSpeed10, so they're optional and missing values
+    ## aren't logged.
+    #for $which in ["max", "maxtime", "maxdir"]
+        #try
+            #set $var_name_new_str = "day_windSpeed10_" + $which
+            #set $var_name = $getattr($current, $var_name_new_str, None)
+            #if $var_name is not None and $var_name.has_data
+                #set $inigoData[$var_name_new_str] = $var_name
+            #end if
+        #except
+            #set $exc_info = $sys.exc_info()
+            #set $exc_type_str = $str($exc_info[0].__name__) + ": " + $str($exc_info[1])
+            #if "UnknownObsType" not in $exc_type_str
+                #set $inigoData["processingErrors"] += [{"type": "error", "msg": "failed at block 17a, var_name_new_str: " + $var_name_new_str + ", " + $exc_type_str}]
+            #end if
+        #end try
+    #end for
+    ##
+    ##
+    ##
     #set $vars = ["appTemp", "THSW"]
     #for $var in $vars
         #for $time_period in ["current", "hour_ago"]
