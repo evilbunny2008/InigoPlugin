@@ -675,7 +675,7 @@ class InigoSearchList(weewx.cheetahgenerator.SearchList):
         except Exception as e:
             log.error(f"{self.__class__.__name__} failed to fetch the record from an hour ago, e: {e}")
 
-        hour_ago = CurrentObj(db_lookup, None, hour_ago_time, weewx.units.Formatter(), weewx.units.Converter(),
+        hour_ago = CurrentObj(db_lookup, None, hour_ago_time, self.generator.formatter, self.generator.converter,
                               record=hour_ago_record, record_is_complete=hour_ago_record is not None)
 
         #log.info(f"skin_dict: {pprint.pformat(skin_dict)}")

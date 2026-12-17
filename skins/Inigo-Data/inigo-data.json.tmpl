@@ -410,7 +410,7 @@
     ##
     #set $line_num = 1
     ## Almanac values come from the archive record, see almanac in [AggregatedValues]
-    #for $var_name_str in ["almanac_sun_rise", "almanac_sun_set", "almanac_sun_transit", "almanac_moon_rise", "almanac_moon_set", "almanac_moon_next_rise", "almanac_moon_next_set", "almanac_next_new_moon", "almanac_moon_phase", "almanac_moon_fullness"]
+    #for $var_name_str in ["almanac_sun_rise", "almanac_sun_set", "almanac_sun_transit", "almanac_moon_rise", "almanac_moon_set", "almanac_moon_next_rise", "almanac_moon_next_set", "almanac_next_new_moon", "almanac_moon_phase", "almanac_moon_index", "almanac_moon_fullness"]
         #try
             #set $var_name = $getattr($current, $var_name_str)
             #if $var_name.has_data
