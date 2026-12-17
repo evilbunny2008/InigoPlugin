@@ -338,11 +338,20 @@
             ##
             ##
             ##
-            #set $time_periods = ["hour", "today", "yesterday", "month_to_date", "last_month", "year_to_date", "last_year", "alltime"]
-            #for $time_period in $time_periods
+            #set $inigoData["since_hour"] = $report.get("since_hour", 0)
+            ## Rain totals for days starting at since_hour, from the AggregatedValues rain_sum fields in
+            ## the archive record. Each day is dated by the day it ends, eg the rain from 9am on the 31st
+            ## to 9am on the 1st is in the new month, the same as BoM.
+            #set $since_fields = {"today": "day_rain_sum", "yesterday": "yesterday_rain_sum", "month_to_date": "month_rain_sum", "last_month": "last_month_rain_sum", "year_to_date": "year_rain_sum", "last_year": "last_year_rain_sum", "alltime": "alltime_rain_sum"}
+            #for $time_period in $since_fields
                 #set $var_name_str = "since_" + $time_period
                 #try
-                    #set $inigoData[$var_name_str] = $report.get("since_" + $time_period, 0)
+                    #set $var_name = $getattr($current, $since_fields[$time_period])
+                    #if $var_name.has_data
+                        #set $inigoData[$var_name_str] = $var_name.raw
+                    #else
+                        #set $inigoData["processingErrors"] += [{"type": "warning", "msg": "failed at block 25, var_name_str: " + $var_name_str + ", no value"}]
+                    #end if
                 #except
                     #set $exc_info = $sys.exc_info()
                     #set $exc_type_str = $str($exc_info[0].__name__) + ": " + $str($exc_info[1])
@@ -400,66 +409,21 @@
     ##
     ##
     #set $line_num = 1
-    #set $var_name_str = "almanac"
-    #set $line_num = 3
-    #if $almanac is not None
-        #set $line_num = 4
-        #for $var_name_new_str in [$var_name_str + ".sun", $var_name_str + ".moon"]
-            #set $line_num = 5
-            #set $var_name = $getVar($var_name_new_str)
-            #set $line_num = 6
-            #if $var_name is not None
-                #set $line_num = 7
-                #set $tmp_vars = [$var_name_new_str + ".rise", $var_name_new_str + ".set"]
-                #set $line_num = 8
-                #if $var_name_new_str.endswith(".moon")
-                    #set $line_num = 9
-                    #set $tmp_vars += [$var_name_new_str + ".next_rise", $var_name_new_str + ".next_set"]
-                #else
-                    #set $line_num = 10
-                    #set $tmp_vars += [$var_name_new_str + ".transit"]
-                #end if
-                #set $line_num = 11
-                #for $var_name_new_str2 in $tmp_vars
-                    #try
-                        #set $line_num = 12
-                        ## WeeWX uses next_rising/next_setting; keep legacy JSON keys for existing app clients.
-                        #set $var_name_lookup = $var_name_new_str2.replace(".next_rise", ".next_rising").replace(".next_set", ".next_setting")
-                        #set $var_name_new = $getVar($var_name_lookup)
-                        #set $line_num = 13
-                        #if $var_name_new is not None
-                            #set $line_num = 14
-                            #set $inigoData[$var_name_new_str2.replace(".", "_")] = $raw_value($var_name_new, "dateTime")
-                        #else
-                            #set $line_num = 15
-                            #set $inigoData["processingErrors"] += [{"type": "warning", "msg": "failed at block 32, var_name_new_str2: " + $var_name_new_str2 + ", no value"}]
-                        #end if
-                    #except
-                        #set $exc_info = $sys.exc_info()
-                        #set $exc_type_str = $str($exc_info[0].__name__) + ": " + $str($exc_info[1])
-                        #set $inigoData["processingErrors"] += [{"type": "warning", "msg": "failed at block 33, var_name_new_str2: " + $var_name_new_str2 + ", " + $exc_type_str}]
-                    #end try
-                #end for
+    ## Almanac values come from the archive record, see almanac in [AggregatedValues]
+    #for $var_name_str in ["almanac_sun_rise", "almanac_sun_set", "almanac_sun_transit", "almanac_moon_rise", "almanac_moon_set", "almanac_moon_next_rise", "almanac_moon_next_set", "almanac_next_new_moon", "almanac_moon_phase", "almanac_moon_fullness"]
+        #try
+            #set $var_name = $getattr($current, $var_name_str)
+            #if $var_name.has_data
+                #set $inigoData[$var_name_str] = $var_name.raw
+            #else
+                #set $inigoData["processingErrors"] += [{"type": "warning", "msg": "failed at block 32, var_name_str: " + $var_name_str + ", no value"}]
             #end if
-        #end for
-        ##
-        ##
-        ##
-        #for $var_name_new_str in [$var_name_str + ".next_new_moon", $var_name_str + ".moon_phase", $var_name_str + ".moon_fullness"]
-            #try
-                #set $var_name = $getVar($var_name_new_str)
-                #if $var_name is not None
-                    #set $inigoData[$var_name_new_str.replace(".", "_")] = $var_name
-                #else
-                    #set $inigoData["processingErrors"] += [{"type": "warning", "msg": "failed at block 34, var_name_new_str: " + $var_name_new_str + ", no value"}]
-                #end if
-            #except
-                #set $exc_info = $sys.exc_info()
-                #set $exc_type_str = $str($exc_info[0].__name__) + ": " + $str($exc_info[1])
-                #set $inigoData["processingErrors"] += [{"type": "warning", "msg": "failed at block 35, var_name_new_str: " + $var_name_new_str + ", " + $exc_type_str}]
-            #end try
-        #end for
-    #end if
+        #except
+            #set $exc_info = $sys.exc_info()
+            #set $exc_type_str = $str($exc_info[0].__name__) + ": " + $str($exc_info[1])
+            #set $inigoData["processingErrors"] += [{"type": "warning", "msg": "failed at block 33, var_name_str: " + $var_name_str + ", " + $exc_type_str}]
+        #end try
+    #end for
 #except NameMapper.NotFound
     #set $exc_info = $sys.exc_info()
     #set $exc_type_str = $str($exc_info[0].__name__) + ": " + $str($exc_info[1])

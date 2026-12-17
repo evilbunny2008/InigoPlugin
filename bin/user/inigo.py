@@ -25,7 +25,7 @@ from pathlib import Path
 from weeutil.weeutil import TimeSpan, to_bool, to_float
 from weewx.reportengine import build_skin_dict, ReportTiming, set_cwd, set_locale
 from weewx.units import FtoC, getUnitGroup, ValueHelper
-from weewx.tags import AggTypeBinder, RecordBinder, TimespanBinder
+from weewx.tags import AggTypeBinder, CurrentObj, TimespanBinder
 
 log = logging.getLogger(__name__)
 
@@ -244,75 +244,6 @@ def processConfigDict(class_name, config_dict):
     pickle_filename = os.path.join(cache_dir, "cache.pkl")
 
     log.debug(f"{class_name} Pickle filename set to {pickle_filename}")
-
-def get_modified_rain_reset_time(class_name, db_lookup, timestamp, time_period, group_rain, since_hour):
-
-    if time_period in ("today", "yesterday"):
-        context="day"
-    elif time_period in ("month_to_date", "last_month"):
-        context="month"
-    elif time_period in ("year_to_date", "last_year", "alltime"):
-        context="year"
-    else:
-        log.error(f"'{time_period}' is invalid, skipping...")
-        return
-
-    current_stop_time = datetime.fromtimestamp(timestamp)
-
-    if time_period == "today":
-        stop_time = current_stop_time
-        start_time = stop_time.replace(hour=since_hour, minute=0, second=0, microsecond=0)
-        if stop_time < start_time:
-            start_time = current_stop_time.replace(hour=since_hour, minute=0, second=0, microsecond=0)
-            stop_time = start_time - timedelta(microseconds=1)
-            start_time -= timedelta(days=1)
-
-    elif time_period == "yesterday":
-        stop_time = current_stop_time.replace(hour=since_hour, minute=0, second=0, microsecond=0)
-
-        if stop_time > datetime.now():
-            stop_time -= timedelta(days=1)
-
-        start_time = stop_time - timedelta(days=1)
-        stop_time -= timedelta(microseconds=1)
-
-    elif time_period == "month_to_date":
-        stop_time = current_stop_time
-        start_time = stop_time.replace(day=1, hour=since_hour, minute=0, second=0, microsecond=0)
-        if stop_time < start_time:
-            stop_time = current_stop_time.replace(day=1, hour=since_hour, minute=0, second=0, microsecond=0)
-            start_time = current_stop_time.replace(day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(microseconds=1)
-            start_time = start_time.replace(day=1, hour=since_hour, minute=0, second=0, microsecond=0)
-
-    elif time_period == "last_month":
-        start_time = current_stop_time.replace(day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(microseconds=1)
-        start_time = start_time.replace(day=1, hour=since_hour, minute=0, second=0, microsecond=0)
-        stop_time = current_stop_time.replace(day=1, hour=since_hour, minute=0, second=0, microsecond=0) - timedelta(microseconds=1)
-
-    elif time_period == "year_to_date":
-        stop_time = current_stop_time
-        start_time = stop_time.replace(month=1, day=1, hour=since_hour, minute=0, second=0, microsecond=0)
-
-    elif time_period == "last_year":
-        start_time = current_stop_time.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(microseconds=1)
-        start_time = start_time.replace(month=1, day=1, hour=since_hour, minute=0, second=0, microsecond=0)
-        stop_time = current_stop_time.replace(month=1, day=1, hour=since_hour, minute=0, second=0, microsecond=0) - timedelta(microseconds=1)
-
-    elif time_period == "alltime":
-        stop_time = current_stop_time
-        start_time = stop_time.replace(year=2000, month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-
-    tspan = TimeSpan(int(start_time.timestamp()), int(stop_time.timestamp()))
-
-    period = TimespanBinder(tspan, db_lookup, context=context)
-
-    rain = period.rain.sum
-
-    if not rain.has_data():
-        log.info(f"{time_period}.rain.sum.has_data() is False")
-        return None
-
-    return rain.convert(group_rain).raw
 
 def convert_to_int(str):
 
@@ -736,7 +667,16 @@ class InigoSearchList(weewx.cheetahgenerator.SearchList):
 
         #log.info(f"hour_ago_time: {hour_ago_time}")
 
-        hour_ago = RecordBinder(db_lookup, hour_ago_time).current()
+        # Fetch the record from an hour ago once. Without a record every hour_ago value was a separate
+        # database query, and values that aren't columns, eg appTemp, fetched the record again.
+        hour_ago_record = None
+        try:
+            hour_ago_record = db_lookup().getRecord(hour_ago_time)
+        except Exception as e:
+            log.error(f"{self.__class__.__name__} failed to fetch the record from an hour ago, e: {e}")
+
+        hour_ago = CurrentObj(db_lookup, None, hour_ago_time, weewx.units.Formatter(), weewx.units.Converter(),
+                              record=hour_ago_record, record_is_complete=hour_ago_record is not None)
 
         #log.info(f"skin_dict: {pprint.pformat(skin_dict)}")
 
@@ -930,39 +870,17 @@ class InigoSearchList(weewx.cheetahgenerator.SearchList):
             #log.debug(f"{self.__class__.__name__} outTemp_trend_{trendCount}_signal: {signal}")
             #log.debug(f"{self.__class__.__name__} outTemp_trend_{trendCount}_count: {count}")
 
-        group_name = getUnitGroup("rain")
-        group = group_lookup(skin_dict, group_name)
-
-        since_today = get_modified_rain_reset_time(self.__class__.__name__, db_lookup, timespan.stop, "today", group, since_hour)
-        since_yesterday = get_modified_rain_reset_time(self.__class__.__name__, db_lookup, timespan.stop, "yesterday", group, since_hour)
-        since_month_to_date = get_modified_rain_reset_time(self.__class__.__name__, db_lookup, timespan.stop, "month_to_date", group, since_hour)
-        since_last_month = get_modified_rain_reset_time(self.__class__.__name__, db_lookup, timespan.stop, "last_month", group, since_hour)
-        since_year_to_date = get_modified_rain_reset_time(self.__class__.__name__, db_lookup, timespan.stop, "year_to_date", group, since_hour)
-        since_last_year = get_modified_rain_reset_time(self.__class__.__name__, db_lookup, timespan.stop, "last_year", group, since_hour)
-        since_alltime = get_modified_rain_reset_time(self.__class__.__name__, db_lookup, timespan.stop, "alltime", group, since_hour)
+        # The since_* rain totals come from the AggregatedValues rain_sum fields in the archive record,
+        # see the Inigo-Data template
 
         search_list_extension = {
             "search_list_ts": search_list_ts,
             "search_list_signal": search_list_signal,
             "search_list_count": search_list_count,
             "since_hour": since_hour,
-            "since_today": since_today,
-            "since_yesterday": since_yesterday,
-            "since_month_to_date": since_month_to_date,
-            "since_last_month": since_last_month,
-            "since_year_to_date": since_year_to_date,
-            "since_last_year": since_last_year,
-            "since_alltime": since_alltime,
         }
 
         #log.debug(f"{self.__class__.__name__} since_hour: {since_hour}")
-        #log.debug(f"since_today: {since_today}")
-        #log.debug(f"since_yesterday: {since_yesterday}")
-        #log.debug(f"since_month_to_date: {since_month_to_date}")
-        #log.debug(f"since_last_month: {since_last_month}")
-        #log.debug(f"since_year_to_date: {since_year_to_date}")
-        #log.debug(f"since_last_year: {since_last_year}")
-        #log.debug(f"since_alltime: {since_alltime}")
 
         last_report_ts = timespan.stop
         last_report = search_list_extension
